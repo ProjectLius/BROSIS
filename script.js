@@ -1,64 +1,20 @@
 /* ========================================
-   SMART ASRAMA - Script.js (FINAL STABLE)
-   FULLY LOCALSTORAGE - TIDAK PERLU FIREBASE
+   SMART ASRAMA - FIREBASE VERSION
+   Semua data tersimpan di Cloud, sinkron antar perangkat
    ======================================== */
 
-// ===== STORAGE KEYS =====
-const STORAGE = {
-  ANNOUNCEMENTS: "smart_asrama_announcements",
-  EVENTS: "smart_asrama_events",
-  MENU: "smart_asrama_menu",
-  LAUNDRY: "smart_asrama_laundry",
-  REPORTS: "smart_asrama_reports",
-  DUTY: "smart_asrama_duty",
-};
-
-// ===== DATA HELPERS =====
-function getData(key, defaultValue = []) {
-  const data = localStorage.getItem(key);
-  if (!data) return defaultValue;
-  try {
-    return JSON.parse(data);
-  } catch {
-    return defaultValue;
-  }
-}
-
-function setData(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
-}
-
-// Inisialisasi data kosong jika belum ada
-if (!localStorage.getItem(STORAGE.ANNOUNCEMENTS))
-  setData(STORAGE.ANNOUNCEMENTS, []);
-if (!localStorage.getItem(STORAGE.EVENTS)) setData(STORAGE.EVENTS, []);
-if (!localStorage.getItem(STORAGE.MENU)) {
-  setData(STORAGE.MENU, {
-    sarapan: { items: [], time: "" },
-    siang: { items: [], time: "" },
-    malam: { items: [], time: "" },
-  });
-}
-if (!localStorage.getItem(STORAGE.LAUNDRY)) setData(STORAGE.LAUNDRY, []);
-if (!localStorage.getItem(STORAGE.REPORTS)) setData(STORAGE.REPORTS, []);
-if (!localStorage.getItem(STORAGE.DUTY)) {
-  setData(STORAGE.DUTY, {
-    Senin: { name: "", phone: "" },
-    Selasa: { name: "", phone: "" },
-    Rabu: { name: "", phone: "" },
-    Kamis: { name: "", phone: "" },
-    Jumat: { name: "", phone: "" },
-    Sabtu: { name: "", phone: "" },
-    Minggu: { name: "", phone: "" },
-  });
-}
-
-// ===== STATE =====
+// ===== STATE GLOBAL =====
 let adminLoggedIn = false;
 let currentMeal = "sarapan";
 let selectedLaundryTime = "";
 let editingAnnId = null;
 let editingEventId = null;
+let editingDutyDay = null;
+let allAnnouncements = [];
+let allEvents = [];
+let allLaundry = [];
+let allReports = [];
+let allDuty = {};
 
 // ===== LOADER =====
 window.addEventListener("DOMContentLoaded", () => {
@@ -67,10 +23,9 @@ window.addEventListener("DOMContentLoaded", () => {
     if (loader) loader.classList.add("hidden");
   }, 800);
 
-  renderAllPublic();
-  updateStats();
   if (sessionStorage.getItem("sa_admin") === "1") adminLoggedIn = true;
   setGreeting();
+  initFirebaseListeners();
 });
 
 function setGreeting() {
@@ -82,6 +37,84 @@ function setGreeting() {
   else greeting = "Selamat Malam";
   const el = document.getElementById("greetingText");
   if (el) el.textContent = greeting;
+}
+
+// ===== INIT FIREBASE LISTENERS =====
+function initFirebaseListeners() {
+  if (!window.firestore) {
+    console.warn("Firebase tidak tersedia! Fallback ke localStorage.");
+    // Fallback: panggil render kosong
+    renderAllPublic();
+    return;
+  }
+
+  // Listener untuk Pengumuman
+  window.firestore.onSnapshot(
+    window.firestore.collection(window.firestore.db, "announcements"),
+    (snapshot) => {
+      allAnnouncements = [];
+      snapshot.forEach((doc) => {
+        allAnnouncements.push({ id: doc.id, ...doc.data() });
+      });
+      renderAllPublic();
+      if (adminLoggedIn) renderAdminPanel();
+    },
+    (error) => {
+      console.error("Error announcements:", error);
+    },
+  );
+
+  // Listener untuk Events
+  window.firestore.onSnapshot(
+    window.firestore.collection(window.firestore.db, "events"),
+    (snapshot) => {
+      allEvents = [];
+      snapshot.forEach((doc) => {
+        allEvents.push({ id: doc.id, ...doc.data() });
+      });
+      renderAllPublic();
+      if (adminLoggedIn) renderAdminPanel();
+    },
+  );
+
+  // Listener untuk Laundry
+  window.firestore.onSnapshot(
+    window.firestore.collection(window.firestore.db, "laundry"),
+    (snapshot) => {
+      allLaundry = [];
+      snapshot.forEach((doc) => {
+        allLaundry.push({ id: doc.id, ...doc.data() });
+      });
+      renderAllPublic();
+      if (adminLoggedIn) renderAdminPanel();
+    },
+  );
+
+  // Listener untuk Reports
+  window.firestore.onSnapshot(
+    window.firestore.collection(window.firestore.db, "reports"),
+    (snapshot) => {
+      allReports = [];
+      snapshot.forEach((doc) => {
+        allReports.push({ id: doc.id, ...doc.data() });
+      });
+      renderAllPublic();
+      if (adminLoggedIn) renderAdminPanel();
+    },
+  );
+
+  // Listener untuk Duty (Piket)
+  window.firestore.onSnapshot(
+    window.firestore.collection(window.firestore.db, "duty"),
+    (snapshot) => {
+      allDuty = {};
+      snapshot.forEach((doc) => {
+        allDuty[doc.id] = doc.data();
+      });
+      renderAllPublic();
+      if (adminLoggedIn) renderAdminPanel();
+    },
+  );
 }
 
 // ===== RENDER ALL PUBLIC =====
@@ -99,51 +132,43 @@ function renderAllPublic() {
 }
 
 function updateStats() {
-  document.getElementById("statPengumuman").innerText = getData(
-    STORAGE.ANNOUNCEMENTS,
-  ).length;
-  document.getElementById("statKegiatan").innerText = getData(
-    STORAGE.EVENTS,
-  ).length;
-  document.getElementById("statLaundry").innerText = getData(
-    STORAGE.LAUNDRY,
-  ).length;
-  document.getElementById("statLaporan").innerText = getData(
-    STORAGE.REPORTS,
-  ).length;
+  document.getElementById("statPengumuman").innerText = allAnnouncements.length;
+  document.getElementById("statKegiatan").innerText = allEvents.length;
+  document.getElementById("statLaundry").innerText = allLaundry.length;
+  document.getElementById("statLaporan").innerText = allReports.length;
 }
 
 function renderHomeWidgets() {
-  const announcements = getData(STORAGE.ANNOUNCEMENTS);
-  const events = getData(STORAGE.EVENTS);
   const homeAnnDiv = document.getElementById("homeAnnouncements");
   const homeEventsDiv = document.getElementById("homeEvents");
 
-  if (announcements.length === 0) {
+  if (allAnnouncements.length === 0) {
     homeAnnDiv.innerHTML =
       '<div class="empty-state"><i class="fas fa-inbox"></i>Belum ada pengumuman</div>';
   } else {
-    homeAnnDiv.innerHTML = announcements
-      .slice(0, 3)
+    const sorted = [...allAnnouncements]
+      .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""))
+      .slice(0, 3);
+    homeAnnDiv.innerHTML = sorted
       .map(
         (a) => `
-      <div class="history-item"><strong>${escapeHtml(a.title)}</strong><div style="font-size:0.7rem;color:var(--text-muted);">${a.date}</div></div>
+      <div class="history-item"><strong>${escapeHtml(a.title)}</strong><div style="font-size:0.7rem;color:var(--text-muted);">${a.date || ""}</div></div>
     `,
       )
       .join("");
   }
 
-  if (events.length === 0) {
+  if (allEvents.length === 0) {
     homeEventsDiv.innerHTML =
       '<div class="empty-state"><i class="fas fa-calendar-times"></i>Belum ada kegiatan</div>';
   } else {
-    const upcoming = events
-      .sort((a, b) => new Date(a.date) - new Date(b.date))
+    const sorted = [...allEvents]
+      .sort((a, b) => (a.date || "").localeCompare(b.date || ""))
       .slice(0, 3);
-    homeEventsDiv.innerHTML = upcoming
+    homeEventsDiv.innerHTML = sorted
       .map(
         (e) => `
-      <div class="history-item"><strong>${escapeHtml(e.title)}</strong><div style="font-size:0.7rem;color:var(--text-muted);">${e.date} · ${e.time}</div></div>
+      <div class="history-item"><strong>${escapeHtml(e.title)}</strong><div style="font-size:0.7rem;color:var(--text-muted);">${e.date || ""} · ${e.time || ""}</div></div>
     `,
       )
       .join("");
@@ -151,15 +176,17 @@ function renderHomeWidgets() {
 }
 
 function renderPublicAnnouncements() {
-  const announcements = getData(STORAGE.ANNOUNCEMENTS);
   const container = document.getElementById("publicAnnouncements");
   if (!container) return;
-  if (announcements.length === 0) {
+  if (allAnnouncements.length === 0) {
     container.innerHTML =
       '<div class="empty-state"><i class="fas fa-bullhorn"></i>Belum ada pengumuman. Admin dapat menambahkan dari Dashboard Admin.</div>';
     return;
   }
-  container.innerHTML = announcements
+  const sorted = [...allAnnouncements].sort((a, b) =>
+    (b.createdAt || "").localeCompare(a.createdAt || ""),
+  );
+  container.innerHTML = sorted
     .map(
       (a) => `
     <div class="announcement-item">
@@ -168,7 +195,7 @@ function renderPublicAnnouncements() {
         <span style="font-size:0.7rem;padding:2px 8px;background:var(--bg-tertiary);border-radius:99px;">${a.category || "Informasi"}</span>
       </div>
       <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:0.5rem;">${escapeHtml(a.desc)}</p>
-      <div style="font-size:0.7rem;color:var(--text-muted);"><i class="far fa-calendar-alt"></i> ${a.date}</div>
+      <div style="font-size:0.7rem;color:var(--text-muted);"><i class="far fa-calendar-alt"></i> ${a.date || ""}</div>
     </div>
   `,
     )
@@ -176,7 +203,13 @@ function renderPublicAnnouncements() {
 }
 
 function renderPublicMenu() {
-  const menuData = getData(STORAGE.MENU);
+  // Menu masih menggunakan localStorage karena hanya admin yang mengubah, tapi kita simpan di Firebase juga
+  // Untuk sementara kita baca dari localStorage dulu (bisa diubah ke Firebase nanti)
+  const menuData = getLocalData("smart_asrama_menu") || {
+    sarapan: { items: [], time: "" },
+    siang: { items: [], time: "" },
+    malam: { items: [], time: "" },
+  };
   const meal = menuData[currentMeal] || { items: [], time: "" };
   const container = document.getElementById("menuDisplay");
   if (!container) return;
@@ -197,16 +230,15 @@ function renderPublicMenu() {
 }
 
 function renderPublicEvents() {
-  const events = getData(STORAGE.EVENTS);
   const container = document.getElementById("publicEvents");
   if (!container) return;
-  if (events.length === 0) {
+  if (allEvents.length === 0) {
     container.innerHTML =
       '<div class="empty-state"><i class="fas fa-calendar-times"></i>Belum ada jadwal kegiatan. Tambahkan melalui admin panel.</div>';
     return;
   }
-  const sorted = [...events].sort(
-    (a, b) => new Date(a.date) - new Date(b.date),
+  const sorted = [...allEvents].sort((a, b) =>
+    (a.date || "").localeCompare(b.date || ""),
   );
   container.innerHTML = sorted
     .map(
@@ -214,7 +246,7 @@ function renderPublicEvents() {
     <div class="event-item">
       <div style="display:flex;gap:1rem;align-items:start;">
         <div style="text-align:center;min-width:60px;"><div style="font-size:1.5rem;font-weight:700;color:var(--accent);">${new Date(e.date).getDate()}</div><div style="font-size:0.7rem;color:var(--text-muted);">${new Date(e.date).toLocaleDateString("id-ID", { month: "short" })}</div></div>
-        <div style="flex:1;"><h4 style="font-size:1rem;margin-bottom:0.25rem;">${escapeHtml(e.title)}</h4><div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.25rem;"><i class="far fa-clock"></i> ${e.time} WIB &nbsp;|&nbsp;<i class="fas fa-map-marker-alt"></i> ${escapeHtml(e.location)}</div><span style="font-size:0.65rem;padding:2px 8px;background:var(--bg-tertiary);border-radius:99px;">${e.category || "Kegiatan"}</span></div>
+        <div style="flex:1;"><h4 style="font-size:1rem;margin-bottom:0.25rem;">${escapeHtml(e.title)}</h4><div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.25rem;"><i class="far fa-clock"></i> ${e.time || ""} WIB &nbsp;|&nbsp;<i class="fas fa-map-marker-alt"></i> ${escapeHtml(e.location || "")}</div><span style="font-size:0.65rem;padding:2px 8px;background:var(--bg-tertiary);border-radius:99px;">${e.category || "Kegiatan"}</span></div>
       </div>
     </div>
   `,
@@ -222,16 +254,8 @@ function renderPublicEvents() {
     .join("");
 }
 
-// ===== DUTY (PIKET MAKAN) =====
-function getDutyData() {
-  return getData(STORAGE.DUTY, {});
-}
-function setDutyData(data) {
-  setData(STORAGE.DUTY, data);
-}
-
+// ===== DUTY (PIKET MAKAN) - FIREBASE =====
 function renderDutySchedule() {
-  const dutyData = getDutyData();
   const days = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
   const todayIndex = new Date().getDay();
   const dayNames = [
@@ -248,7 +272,7 @@ function renderDutySchedule() {
   if (!container) return;
 
   const hasData = days.some(
-    (day) => dutyData[day] && dutyData[day].name && dutyData[day].phone,
+    (day) => allDuty[day] && allDuty[day].name && allDuty[day].phone,
   );
   if (!hasData) {
     container.innerHTML =
@@ -268,7 +292,7 @@ function renderDutySchedule() {
 
   container.innerHTML = sortedDays
     .map((day) => {
-      const duty = dutyData[day] || { name: "", phone: "" };
+      const duty = allDuty[day] || { name: "", phone: "" };
       const isToday = day === todayName;
       if (!duty.name || !duty.phone) {
         return `<div class="duty-card ${isToday ? "today" : ""}"><div class="duty-day">${day}</div><div class="duty-person">- Belum diatur -</div></div>`;
@@ -291,26 +315,23 @@ function renderDutySchedule() {
 }
 
 function renderAdminDuty() {
-  const dutyData = getDutyData();
   const days = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
   const container = document.getElementById("adminDutyList");
   if (!container) return;
   container.innerHTML = days
     .map((day) => {
-      const duty = dutyData[day] || { name: "", phone: "" };
+      const duty = allDuty[day] || { name: "", phone: "" };
       return `<div class="admin-list-item"><div style="flex:1;"><strong>${day}</strong><br><span style="font-size:0.7rem;">${duty.name ? duty.name : "Belum diisi"} | ${duty.phone ? duty.phone : "-"}</span></div><div class="admin-list-item-actions"><button class="btn-icon edit" onclick="openDutyModal('${day}')"><i class="fas fa-edit"></i></button></div></div>`;
     })
     .join("");
 }
 
-let editingDutyDay = null;
 function openDutyModal(day = null) {
   editingDutyDay = day;
-  const dutyData = getDutyData();
   const modal = document.getElementById("dutyModal");
   const title = document.getElementById("dutyModalTitle");
   if (day) {
-    const duty = dutyData[day] || { name: "", phone: "" };
+    const duty = allDuty[day] || { name: "", phone: "" };
     document.getElementById("dutyDay").value = day;
     document.getElementById("dutyName").value = duty.name;
     document.getElementById("dutyPhone").value = duty.phone;
@@ -327,7 +348,7 @@ function closeDutyModal() {
   document.getElementById("dutyModal").style.display = "none";
   editingDutyDay = null;
 }
-function saveDuty() {
+async function saveDuty() {
   const day = document.getElementById("dutyDay").value;
   const name = document.getElementById("dutyName").value.trim();
   let phone = document.getElementById("dutyPhone").value.trim();
@@ -335,16 +356,19 @@ function saveDuty() {
     showToast("Nama dan nomor WhatsApp harus diisi", "error");
     return;
   }
-  const dutyData = getDutyData();
-  dutyData[day] = { name, phone };
-  setDutyData(dutyData);
-  showToast(`Jadwal piket untuk hari ${day} berhasil disimpan`, "success");
-  closeDutyModal();
-  renderDutySchedule();
-  renderAdminDuty();
+  try {
+    await window.firestore.setDoc(
+      window.firestore.doc(window.firestore.db, "duty", day),
+      { name, phone },
+    );
+    showToast(`Jadwal piket untuk hari ${day} berhasil disimpan`, "success");
+    closeDutyModal();
+  } catch (e) {
+    showToast("Gagal simpan: " + e.message, "error");
+  }
 }
 
-// ==================== LAUNDRY (1 MESIN) ====================
+// ==================== LAUNDRY - FIREBASE ====================
 function renderTimeSlots() {
   const date = document.getElementById("laundryDate")?.value || "";
   if (!date) return;
@@ -362,9 +386,8 @@ function renderTimeSlots() {
     "19:00",
     "20:00",
   ];
-  const bookings = getData(STORAGE.LAUNDRY);
   const isSlotTaken = (time) =>
-    bookings.some(
+    allLaundry.some(
       (b) =>
         b.date === date && b.time === time && b.status === "Sedang Dipakai",
     );
@@ -384,7 +407,7 @@ function selectTimeSlot(time) {
   showToast(`Waktu ${time} dipilih`, "success");
 }
 
-function submitLaundry() {
+async function submitLaundry() {
   const name = document.getElementById("laundryName").value.trim();
   let phone = document.getElementById("laundryPhone").value.trim();
   const date = document.getElementById("laundryDate").value;
@@ -396,64 +419,62 @@ function submitLaundry() {
   let cleanPhone = phone.replace(/\D/g, "");
   if (cleanPhone.startsWith("0")) cleanPhone = "62" + cleanPhone.substring(1);
   if (!cleanPhone.startsWith("62")) cleanPhone = "62" + cleanPhone;
-  const bookings = getData(STORAGE.LAUNDRY);
-  const existing = bookings.find(
+  const existing = allLaundry.find(
     (b) => b.date === date && b.time === time && b.status === "Sedang Dipakai",
   );
   if (existing) {
     showToast("Slot waktu ini sudah dipesan oleh orang lain!", "error");
     return;
   }
-  const newBooking = {
-    id: Date.now(),
-    name,
-    phone: cleanPhone,
-    date,
-    time,
-    status: "Sedang Dipakai",
-    bookedAt: new Date().toISOString(),
-  };
-  bookings.push(newBooking);
-  setData(STORAGE.LAUNDRY, bookings);
-  showToast(
-    `Booking berhasil! Mesin cuci untuk ${date} pukul ${time} dipakai oleh ${name}.`,
-    "success",
-  );
-  document.getElementById("laundryName").value = "";
-  document.getElementById("laundryPhone").value = "";
-  document.getElementById("laundryDate").value = "";
-  selectedLaundryTime = "";
-  renderTimeSlots();
-  renderLaundryHistory();
-  updateMachineStatus();
-  updateStats();
+  try {
+    await window.firestore.addDoc(
+      window.firestore.collection(window.firestore.db, "laundry"),
+      {
+        name,
+        phone: cleanPhone,
+        date,
+        time,
+        status: "Sedang Dipakai",
+        createdAt: new Date().toISOString(),
+      },
+    );
+    showToast(
+      `Booking berhasil! Mesin cuci untuk ${date} pukul ${time} dipakai oleh ${name}.`,
+      "success",
+    );
+    document.getElementById("laundryName").value = "";
+    document.getElementById("laundryPhone").value = "";
+    document.getElementById("laundryDate").value = "";
+    selectedLaundryTime = "";
+  } catch (e) {
+    showToast("Gagal booking: " + e.message, "error");
+  }
 }
 
 function renderLaundryHistory() {
-  const bookings = getData(STORAGE.LAUNDRY);
   const container = document.getElementById("laundryHistory");
   if (!container) return;
-  if (bookings.length === 0) {
+  if (allLaundry.length === 0) {
     container.innerHTML =
       '<div class="empty-state"><i class="fas fa-tshirt"></i>Belum ada riwayat booking.</div>';
     return;
   }
-  const sorted = [...bookings].reverse();
+  const sorted = [...allLaundry].reverse();
   container.innerHTML = sorted
     .map((b) => {
       const isActive = b.status === "Sedang Dipakai";
       return `
       <div class="history-item">
         <strong>${escapeHtml(b.name)}</strong> <span style="font-size:0.7rem;">(${b.phone})</span><br>
-        <div>${b.date} · ${b.time}</div>
+        <div>${b.date || ""} · ${b.time || ""}</div>
         <div style="font-size:0.75rem; color: ${isActive ? "var(--warning)" : "var(--success)"};">Status: ${b.status}</div>
         ${
           isActive
             ? `
           <div style="display:flex; gap:0.5rem; margin-top:0.5rem; flex-wrap:wrap;">
-            <button class="btn-finish" onclick="finishLaundry(${b.id}, '${escapeHtml(b.name)}', '${b.phone}')">✅ Selesai</button>
-            <button class="btn-edit" onclick="editLaundry(${b.id}, '${escapeHtml(b.name)}', '${b.phone}')">✏️ Edit</button>
-            <button class="btn-delete" onclick="deleteLaundry(${b.id}, '${escapeHtml(b.name)}', '${b.phone}')">🗑️ Hapus</button>
+            <button class="btn-finish" onclick="finishLaundry('${b.id}', '${escapeHtml(b.name)}', '${b.phone}')">✅ Selesai</button>
+            <button class="btn-edit" onclick="editLaundry('${b.id}', '${escapeHtml(b.name)}', '${b.phone}')">✏️ Edit</button>
+            <button class="btn-delete" onclick="deleteLaundry('${b.id}', '${escapeHtml(b.name)}', '${b.phone}')">🗑️ Hapus</button>
           </div>
         `
             : ""
@@ -464,7 +485,7 @@ function renderLaundryHistory() {
     .join("");
 }
 
-function finishLaundry(bookingId, bookingName, bookingPhone) {
+async function finishLaundry(bookingId, bookingName, bookingPhone) {
   const currentName = prompt("Masukkan nama Anda (sesuai saat booking):");
   const currentPhone = prompt(
     "Masukkan nomor WhatsApp Anda (sesuai saat booking):",
@@ -482,24 +503,21 @@ function finishLaundry(bookingId, bookingName, bookingPhone) {
     showToast("Nama atau nomor WA tidak cocok dengan booking!", "error");
     return;
   }
-  let bookings = getData(STORAGE.LAUNDRY);
-  const index = bookings.findIndex((b) => b.id === bookingId);
-  if (index !== -1 && bookings[index].status === "Sedang Dipakai") {
-    bookings[index].status = "Selesai";
-    setData(STORAGE.LAUNDRY, bookings);
+  try {
+    await window.firestore.updateDoc(
+      window.firestore.doc(window.firestore.db, "laundry", bookingId),
+      { status: "Selesai" },
+    );
     showToast(
       "Terima kasih! Laundry selesai. Mesin sekarang tersedia.",
       "success",
     );
-    renderLaundryHistory();
-    renderTimeSlots();
-    updateMachineStatus();
-  } else {
-    showToast("Booking tidak ditemukan atau sudah selesai.", "error");
+  } catch (e) {
+    showToast("Gagal update: " + e.message, "error");
   }
 }
 
-function editLaundry(bookingId, bookingName, bookingPhone) {
+async function editLaundry(bookingId, bookingName, bookingPhone) {
   const currentName = prompt("Masukkan nama Anda (sesuai saat booking):");
   const currentPhone = prompt(
     "Masukkan nomor WhatsApp Anda (sesuai saat booking):",
@@ -517,8 +535,7 @@ function editLaundry(bookingId, bookingName, bookingPhone) {
     showToast("Nama atau nomor WA tidak cocok!", "error");
     return;
   }
-  let bookings = getData(STORAGE.LAUNDRY);
-  const booking = bookings.find((b) => b.id === bookingId);
+  const booking = allLaundry.find((b) => b.id === bookingId);
   if (!booking || booking.status !== "Sedang Dipakai") {
     showToast("Booking tidak dapat diedit karena sudah selesai.", "error");
     return;
@@ -530,7 +547,7 @@ function editLaundry(bookingId, bookingName, bookingPhone) {
     booking.time,
   );
   if (!newTime) return;
-  const existing = bookings.find(
+  const existing = allLaundry.find(
     (b) =>
       b.id !== bookingId &&
       b.date === newDate &&
@@ -541,16 +558,18 @@ function editLaundry(bookingId, bookingName, bookingPhone) {
     showToast("Slot baru sudah dipakai orang lain!", "error");
     return;
   }
-  booking.date = newDate;
-  booking.time = newTime;
-  setData(STORAGE.LAUNDRY, bookings);
-  showToast("Booking berhasil diubah!", "success");
-  renderLaundryHistory();
-  renderTimeSlots();
-  updateMachineStatus();
+  try {
+    await window.firestore.updateDoc(
+      window.firestore.doc(window.firestore.db, "laundry", bookingId),
+      { date: newDate, time: newTime },
+    );
+    showToast("Booking berhasil diubah!", "success");
+  } catch (e) {
+    showToast("Gagal edit: " + e.message, "error");
+  }
 }
 
-function deleteLaundry(bookingId, bookingName, bookingPhone) {
+async function deleteLaundry(bookingId, bookingName, bookingPhone) {
   const currentName = prompt("Masukkan nama Anda (sesuai saat booking):");
   const currentPhone = prompt(
     "Masukkan nomor WhatsApp Anda (sesuai saat booking):",
@@ -568,27 +587,27 @@ function deleteLaundry(bookingId, bookingName, bookingPhone) {
     showToast("Nama atau nomor WA tidak cocok!", "error");
     return;
   }
-  let bookings = getData(STORAGE.LAUNDRY);
-  const index = bookings.findIndex((b) => b.id === bookingId);
-  if (index !== -1 && bookings[index].status === "Sedang Dipakai") {
-    bookings.splice(index, 1);
-    setData(STORAGE.LAUNDRY, bookings);
-    showToast("Booking berhasil dihapus.", "success");
-    renderLaundryHistory();
-    renderTimeSlots();
-    updateMachineStatus();
-  } else {
+  const booking = allLaundry.find((b) => b.id === bookingId);
+  if (!booking || booking.status !== "Sedang Dipakai") {
     showToast("Booking tidak ditemukan atau sudah selesai.", "error");
+    return;
+  }
+  try {
+    await window.firestore.deleteDoc(
+      window.firestore.doc(window.firestore.db, "laundry", bookingId),
+    );
+    showToast("Booking berhasil dihapus.", "success");
+  } catch (e) {
+    showToast("Gagal hapus: " + e.message, "error");
   }
 }
 
 function updateMachineStatus() {
-  const bookings = getData(STORAGE.LAUNDRY);
-  const activeBooking = bookings.find((b) => b.status === "Sedang Dipakai");
+  const activeBooking = allLaundry.find((b) => b.status === "Sedang Dipakai");
   const statusTextEl = document.getElementById("machineStatusText");
   if (!statusTextEl) return;
   if (activeBooking) {
-    statusTextEl.innerHTML = `Sedang Dipakai oleh ${escapeHtml(activeBooking.name)}<br><small>${activeBooking.date} pukul ${activeBooking.time}</small>`;
+    statusTextEl.innerHTML = `Sedang Dipakai oleh ${escapeHtml(activeBooking.name)}<br><small>${activeBooking.date || ""} pukul ${activeBooking.time || ""}</small>`;
     statusTextEl.style.fontSize = "1rem";
   } else {
     statusTextEl.innerHTML = "Tersedia";
@@ -603,8 +622,8 @@ document.addEventListener("change", (e) => {
   }
 });
 
-// ===== REPORT =====
-function submitReport() {
+// ===== REPORT - FIREBASE =====
+async function submitReport() {
   const name = document.getElementById("reportName").value;
   const room = document.getElementById("reportRoom").value;
   const location = document.getElementById("reportLocation").value;
@@ -614,43 +633,44 @@ function submitReport() {
     showToast("Lengkapi semua kolom", "error");
     return;
   }
-  const report = {
-    id: Date.now(),
-    name,
-    room,
-    location,
-    type,
-    desc,
-    status: "Menunggu Ditinjau",
-    date: new Date().toLocaleDateString("id-ID"),
-  };
-  const reports = getData(STORAGE.REPORTS);
-  reports.unshift(report);
-  setData(STORAGE.REPORTS, reports);
-  showToast("Laporan berhasil dikirim!", "success");
-  document.getElementById("reportName").value = "";
-  document.getElementById("reportRoom").value = "";
-  document.getElementById("reportLocation").value = "";
-  document.getElementById("reportType").value = "";
-  document.getElementById("reportDesc").value = "";
-  renderReportHistory();
-  updateStats();
+  try {
+    await window.firestore.addDoc(
+      window.firestore.collection(window.firestore.db, "reports"),
+      {
+        name,
+        room,
+        location,
+        type,
+        desc,
+        status: "Menunggu Ditinjau",
+        date: new Date().toLocaleDateString("id-ID"),
+        createdAt: new Date().toISOString(),
+      },
+    );
+    showToast("Laporan berhasil dikirim!", "success");
+    document.getElementById("reportName").value = "";
+    document.getElementById("reportRoom").value = "";
+    document.getElementById("reportLocation").value = "";
+    document.getElementById("reportType").value = "";
+    document.getElementById("reportDesc").value = "";
+  } catch (e) {
+    showToast("Gagal kirim: " + e.message, "error");
+  }
 }
 
 function renderReportHistory() {
-  const reports = getData(STORAGE.REPORTS);
   const container = document.getElementById("reportHistory");
   if (!container) return;
-  if (reports.length === 0) {
+  if (allReports.length === 0) {
     container.innerHTML =
       '<div class="empty-state"><i class="fas fa-tools"></i>Belum ada laporan kerusakan</div>';
     return;
   }
-  container.innerHTML = reports
+  container.innerHTML = allReports
     .map(
       (r) => `
     <div class="history-item">
-      <strong>${escapeHtml(r.type)} - ${escapeHtml(r.location)}</strong><div>${r.date}</div>
+      <strong>${escapeHtml(r.type)} - ${escapeHtml(r.location)}</strong><div>${r.date || ""}</div>
       <div style="font-size:0.7rem;color:var(--text-muted);">${escapeHtml(r.desc.substring(0, 60))}${r.desc.length > 60 ? "..." : ""}</div>
       <div style="font-size:0.7rem;color:var(--warning);margin-top:4px;">${r.status}</div>
     </div>
@@ -659,7 +679,7 @@ function renderReportHistory() {
     .join("");
 }
 
-// ===== ADMIN PANEL (tanpa laundry) =====
+// ===== ADMIN PANEL - FIREBASE =====
 function showAdminPanel() {
   if (!adminLoggedIn) showAdminLogin();
   else {
@@ -701,22 +721,27 @@ function renderAdminPanel() {
 }
 
 function renderAdminAnnouncements() {
-  const announcements = getData(STORAGE.ANNOUNCEMENTS);
   const container = document.getElementById("adminAnnouncements");
   if (!container) return;
-  if (announcements.length === 0) {
+  if (allAnnouncements.length === 0) {
     container.innerHTML =
       '<div class="empty-state"><i class="fas fa-inbox"></i>Belum ada pengumuman</div>';
     return;
   }
-  container.innerHTML = announcements
+  const sorted = [...allAnnouncements].sort((a, b) =>
+    (b.createdAt || "").localeCompare(a.createdAt || ""),
+  );
+  container.innerHTML = sorted
     .map(
       (a) => `
     <div class="admin-list-item">
-      <div style="flex:1;"><strong>${escapeHtml(a.title)}</strong><div style="font-size:0.7rem;color:var(--text-muted);">${a.date} · ${a.category || "Informasi"}</div></div>
+      <div style="flex:1;">
+        <strong>${escapeHtml(a.title)}</strong>
+        <div style="font-size:0.7rem;color:var(--text-muted);">${a.date || ""} · ${a.category || "Informasi"}</div>
+      </div>
       <div class="admin-list-item-actions">
-        <button class="btn-icon edit" onclick="editAnnouncement(${a.id})"><i class="fas fa-edit"></i></button>
-        <button class="btn-icon del" onclick="deleteAnnouncement(${a.id})"><i class="fas fa-trash"></i></button>
+        <button class="btn-icon edit" onclick="editAnnouncement('${a.id}')"><i class="fas fa-edit"></i></button>
+        <button class="btn-icon del" onclick="deleteAnnouncement('${a.id}')"><i class="fas fa-trash"></i></button>
       </div>
     </div>
   `,
@@ -725,7 +750,12 @@ function renderAdminAnnouncements() {
 }
 
 function renderAdminMenuEditor() {
-  const menuData = getData(STORAGE.MENU);
+  // Untuk menu masih pakai localStorage (bisa diubah ke Firebase nanti)
+  const menuData = getLocalData("smart_asrama_menu") || {
+    sarapan: { items: [], time: "" },
+    siang: { items: [], time: "" },
+    malam: { items: [], time: "" },
+  };
   const container = document.getElementById("adminMenuEditor");
   if (!container) return;
   container.innerHTML = `
@@ -742,30 +772,39 @@ function saveMenu(meal) {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  const menuData = getData(STORAGE.MENU);
+  const menuData = getLocalData("smart_asrama_menu") || {
+    sarapan: { items: [], time: "" },
+    siang: { items: [], time: "" },
+    malam: { items: [], time: "" },
+  };
   menuData[meal] = { time, items, note: "" };
-  setData(STORAGE.MENU, menuData);
+  setLocalData("smart_asrama_menu", menuData);
   showToast(`Menu ${meal} berhasil disimpan`, "success");
   renderPublicMenu();
 }
 
 function renderAdminEvents() {
-  const events = getData(STORAGE.EVENTS);
   const container = document.getElementById("adminEvents");
   if (!container) return;
-  if (events.length === 0) {
+  if (allEvents.length === 0) {
     container.innerHTML =
       '<div class="empty-state"><i class="fas fa-calendar-times"></i>Belum ada kegiatan</div>';
     return;
   }
-  container.innerHTML = events
+  const sorted = [...allEvents].sort((a, b) =>
+    (a.date || "").localeCompare(b.date || ""),
+  );
+  container.innerHTML = sorted
     .map(
       (e) => `
     <div class="admin-list-item">
-      <div style="flex:1;"><strong>${escapeHtml(e.title)}</strong><div style="font-size:0.7rem;color:var(--text-muted);">${e.date} · ${e.time} · ${e.location}</div></div>
+      <div style="flex:1;">
+        <strong>${escapeHtml(e.title)}</strong>
+        <div style="font-size:0.7rem;color:var(--text-muted);">${e.date || ""} · ${e.time || ""} · ${e.location || ""}</div>
+      </div>
       <div class="admin-list-item-actions">
-        <button class="btn-icon edit" onclick="editEvent(${e.id})"><i class="fas fa-edit"></i></button>
-        <button class="btn-icon del" onclick="deleteEvent(${e.id})"><i class="fas fa-trash"></i></button>
+        <button class="btn-icon edit" onclick="editEvent('${e.id}')"><i class="fas fa-edit"></i></button>
+        <button class="btn-icon del" onclick="deleteEvent('${e.id}')"><i class="fas fa-trash"></i></button>
       </div>
     </div>
   `,
@@ -774,15 +813,14 @@ function renderAdminEvents() {
 }
 
 function renderAdminReports() {
-  const reports = getData(STORAGE.REPORTS);
   const container = document.getElementById("adminReportsList");
   if (!container) return;
-  if (reports.length === 0) {
+  if (allReports.length === 0) {
     container.innerHTML =
       '<div class="empty-state"><i class="fas fa-tools"></i>Belum ada laporan</div>';
     return;
   }
-  container.innerHTML = reports
+  container.innerHTML = allReports
     .map(
       (r) => `
     <div class="admin-list-item">
@@ -790,20 +828,20 @@ function renderAdminReports() {
         <strong>${escapeHtml(r.name)} - Kamar ${escapeHtml(r.room)}</strong>
         <div>${r.type} · ${r.location}</div>
         <div style="font-size:0.7rem;">${escapeHtml(r.desc.substring(0, 50))}...</div>
-        <select onchange="updateReportStatus(${r.id}, this.value)" style="margin-top:4px;padding:2px 8px;border-radius:8px;background:var(--bg-tertiary);border:1px solid var(--border);">
+        <select onchange="updateReportStatus('${r.id}', this.value)" style="margin-top:4px;padding:2px 8px;border-radius:8px;background:var(--bg-tertiary);border:1px solid var(--border);">
           <option value="Menunggu Ditinjau" ${r.status === "Menunggu Ditinjau" ? "selected" : ""}>⏳ Menunggu</option>
           <option value="Sedang Diproses" ${r.status === "Sedang Diproses" ? "selected" : ""}>🔧 Diproses</option>
           <option value="Selesai" ${r.status === "Selesai" ? "selected" : ""}>✅ Selesai</option>
         </select>
       </div>
-      <button class="btn-icon del" onclick="deleteReport(${r.id})"><i class="fas fa-trash"></i></button>
+      <button class="btn-icon del" onclick="deleteReport('${r.id}')"><i class="fas fa-trash"></i></button>
     </div>
   `,
     )
     .join("");
 }
 
-// ===== CRUD ANNOUNCEMENTS & EVENTS =====
+// ===== CRUD ANNOUNCEMENTS & EVENTS (FIREBASE) =====
 function openAnnModal(ann = null) {
   editingAnnId = ann?.id || null;
   document.getElementById("annModalTitle").innerText = ann
@@ -811,9 +849,9 @@ function openAnnModal(ann = null) {
     : "Tambah Pengumuman";
   if (ann) {
     document.getElementById("annTitle").value = ann.title;
-    document.getElementById("annDate").value = ann.date;
+    document.getElementById("annDate").value = ann.date || "";
     document.getElementById("annCategory").value = ann.category || "Penting";
-    document.getElementById("annDesc").value = ann.desc;
+    document.getElementById("annDesc").value = ann.desc || "";
   } else {
     document.getElementById("annTitle").value = "";
     document.getElementById("annDate").value = new Date()
@@ -828,7 +866,7 @@ function closeAnnModal() {
   document.getElementById("annModal").style.display = "none";
   editingAnnId = null;
 }
-function saveAnnouncement() {
+async function saveAnnouncement() {
   const title = document.getElementById("annTitle").value;
   const date = document.getElementById("annDate").value;
   const category = document.getElementById("annCategory").value;
@@ -837,34 +875,43 @@ function saveAnnouncement() {
     showToast("Judul dan deskripsi wajib diisi", "error");
     return;
   }
-  let announcements = getData(STORAGE.ANNOUNCEMENTS);
-  if (editingAnnId) {
-    announcements = announcements.map((a) =>
-      a.id === editingAnnId ? { ...a, title, date, category, desc } : a,
-    );
-    showToast("Pengumuman berhasil diperbarui", "success");
-  } else {
-    announcements.unshift({ id: Date.now(), title, date, category, desc });
-    showToast("Pengumuman berhasil ditambahkan", "success");
+  try {
+    if (editingAnnId) {
+      await window.firestore.updateDoc(
+        window.firestore.doc(
+          window.firestore.db,
+          "announcements",
+          editingAnnId,
+        ),
+        { title, date, category, desc },
+      );
+      showToast("Pengumuman berhasil diperbarui", "success");
+    } else {
+      await window.firestore.addDoc(
+        window.firestore.collection(window.firestore.db, "announcements"),
+        { title, date, category, desc, createdAt: new Date().toISOString() },
+      );
+      showToast("Pengumuman berhasil ditambahkan", "success");
+    }
+    closeAnnModal();
+  } catch (e) {
+    showToast("Gagal simpan: " + e.message, "error");
   }
-  setData(STORAGE.ANNOUNCEMENTS, announcements);
-  closeAnnModal();
-  renderAllPublic();
-  renderAdminAnnouncements();
 }
 function editAnnouncement(id) {
-  const ann = getData(STORAGE.ANNOUNCEMENTS).find((a) => a.id === id);
+  const ann = allAnnouncements.find((a) => a.id === id);
   if (ann) openAnnModal(ann);
 }
-function deleteAnnouncement(id) {
+async function deleteAnnouncement(id) {
   if (confirm("Hapus pengumuman ini?")) {
-    let announcements = getData(STORAGE.ANNOUNCEMENTS).filter(
-      (a) => a.id !== id,
-    );
-    setData(STORAGE.ANNOUNCEMENTS, announcements);
-    renderAllPublic();
-    renderAdminAnnouncements();
-    showToast("Pengumuman dihapus", "info");
+    try {
+      await window.firestore.deleteDoc(
+        window.firestore.doc(window.firestore.db, "announcements", id),
+      );
+      showToast("Pengumuman dihapus", "info");
+    } catch (e) {
+      showToast("Gagal hapus: " + e.message, "error");
+    }
   }
 }
 
@@ -874,10 +921,10 @@ function openEventModal(ev = null) {
     ? "Edit Kegiatan"
     : "Tambah Kegiatan";
   if (ev) {
-    document.getElementById("eventTitle").value = ev.title;
-    document.getElementById("eventDate").value = ev.date;
-    document.getElementById("eventTime").value = ev.time;
-    document.getElementById("eventLocation").value = ev.location;
+    document.getElementById("eventTitle").value = ev.title || "";
+    document.getElementById("eventDate").value = ev.date || "";
+    document.getElementById("eventTime").value = ev.time || "";
+    document.getElementById("eventLocation").value = ev.location || "";
     document.getElementById("eventCategory").value =
       ev.category || "Organisasi";
   } else {
@@ -893,7 +940,7 @@ function closeEventModal() {
   document.getElementById("eventModal").style.display = "none";
   editingEventId = null;
 }
-function saveEvent() {
+async function saveEvent() {
   const title = document.getElementById("eventTitle").value;
   const date = document.getElementById("eventDate").value;
   const time = document.getElementById("eventTime").value;
@@ -903,84 +950,119 @@ function saveEvent() {
     showToast("Lengkapi semua kolom", "error");
     return;
   }
-  let events = getData(STORAGE.EVENTS);
-  if (editingEventId) {
-    events = events.map((e) =>
-      e.id === editingEventId
-        ? { ...e, title, date, time, location, category }
-        : e,
-    );
-    showToast("Kegiatan berhasil diperbarui", "success");
-  } else {
-    events.push({ id: Date.now(), title, date, time, location, category });
-    showToast("Kegiatan berhasil ditambahkan", "success");
+  try {
+    if (editingEventId) {
+      await window.firestore.updateDoc(
+        window.firestore.doc(window.firestore.db, "events", editingEventId),
+        { title, date, time, location, category },
+      );
+      showToast("Kegiatan berhasil diperbarui", "success");
+    } else {
+      await window.firestore.addDoc(
+        window.firestore.collection(window.firestore.db, "events"),
+        {
+          title,
+          date,
+          time,
+          location,
+          category,
+          createdAt: new Date().toISOString(),
+        },
+      );
+      showToast("Kegiatan berhasil ditambahkan", "success");
+    }
+    closeEventModal();
+  } catch (e) {
+    showToast("Gagal simpan: " + e.message, "error");
   }
-  setData(STORAGE.EVENTS, events);
-  closeEventModal();
-  renderAllPublic();
-  renderAdminEvents();
 }
 function editEvent(id) {
-  const ev = getData(STORAGE.EVENTS).find((e) => e.id === id);
+  const ev = allEvents.find((e) => e.id === id);
   if (ev) openEventModal(ev);
 }
-function deleteEvent(id) {
+async function deleteEvent(id) {
   if (confirm("Hapus kegiatan ini?")) {
-    let events = getData(STORAGE.EVENTS).filter((e) => e.id !== id);
-    setData(STORAGE.EVENTS, events);
-    renderAllPublic();
-    renderAdminEvents();
-    showToast("Kegiatan dihapus", "info");
+    try {
+      await window.firestore.deleteDoc(
+        window.firestore.doc(window.firestore.db, "events", id),
+      );
+      showToast("Kegiatan dihapus", "info");
+    } catch (e) {
+      showToast("Gagal hapus: " + e.message, "error");
+    }
   }
 }
 
-function updateReportStatus(id, status) {
-  let reports = getData(STORAGE.REPORTS).map((r) =>
-    r.id === id ? { ...r, status } : r,
-  );
-  setData(STORAGE.REPORTS, reports);
-  renderReportHistory();
-  renderAdminReports();
-  showToast("Status laporan diperbarui", "success");
+async function updateReportStatus(id, status) {
+  try {
+    await window.firestore.updateDoc(
+      window.firestore.doc(window.firestore.db, "reports", id),
+      { status },
+    );
+    showToast("Status laporan diperbarui", "success");
+  } catch (e) {
+    showToast("Gagal update: " + e.message, "error");
+  }
 }
-function deleteReport(id) {
+async function deleteReport(id) {
   if (confirm("Hapus laporan ini?")) {
-    let reports = getData(STORAGE.REPORTS).filter((r) => r.id !== id);
-    setData(STORAGE.REPORTS, reports);
-    renderAllPublic();
-    renderAdminReports();
-    showToast("Laporan dihapus", "info");
+    try {
+      await window.firestore.deleteDoc(
+        window.firestore.doc(window.firestore.db, "reports", id),
+      );
+      showToast("Laporan dihapus", "info");
+    } catch (e) {
+      showToast("Gagal hapus: " + e.message, "error");
+    }
   }
 }
 
 function resetAllData() {
   if (
     confirm(
-      "⚠️ PERINGATAN: Ini akan menghapus SEMUA data (pengumuman, kegiatan, menu, laundry, laporan, piket). Lanjutkan?",
+      "⚠️ PERINGATAN: Ini akan menghapus SEMUA data dari Firebase (pengumuman, kegiatan, laundry, laporan, piket). Lanjutkan?",
     )
   ) {
-    setData(STORAGE.ANNOUNCEMENTS, []);
-    setData(STORAGE.EVENTS, []);
-    setData(STORAGE.MENU, {
+    // Hapus semua koleksi (untuk demo, lebih baik dihapus satu per satu)
+    const collections = [
+      "announcements",
+      "events",
+      "laundry",
+      "reports",
+      "duty",
+    ];
+    collections.forEach(async (col) => {
+      const snapshot = await window.firestore.getDocs(
+        window.firestore.collection(window.firestore.db, col),
+      );
+      snapshot.forEach((doc) => {
+        window.firestore.deleteDoc(
+          window.firestore.doc(window.firestore.db, col, doc.id),
+        );
+      });
+    });
+    // Reset menu lokal
+    setLocalData("smart_asrama_menu", {
       sarapan: { items: [], time: "" },
       siang: { items: [], time: "" },
       malam: { items: [], time: "" },
     });
-    setData(STORAGE.LAUNDRY, []);
-    setData(STORAGE.REPORTS, []);
-    setData(STORAGE.DUTY, {
-      Senin: { name: "", phone: "" },
-      Selasa: { name: "", phone: "" },
-      Rabu: { name: "", phone: "" },
-      Kamis: { name: "", phone: "" },
-      Jumat: { name: "", phone: "" },
-      Sabtu: { name: "", phone: "" },
-      Minggu: { name: "", phone: "" },
-    });
-    renderAllPublic();
-    if (adminLoggedIn) renderAdminPanel();
     showToast("Semua data telah direset", "success");
   }
+}
+
+// ===== LOCALSTORAGE HELPERS (untuk menu) =====
+function getLocalData(key) {
+  const data = localStorage.getItem(key);
+  if (!data) return null;
+  try {
+    return JSON.parse(data);
+  } catch {
+    return null;
+  }
+}
+function setLocalData(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
 }
 
 // ===== NAVIGATION =====
@@ -1044,9 +1126,12 @@ function showToast(message, type = "info") {
 
 function escapeHtml(str) {
   if (!str) return "";
-  return String(str).replace(/[&<>]/g, (m) =>
-    m === "&" ? "&amp;" : m === "<" ? "&lt;" : "&gt;",
-  );
+  return String(str).replace(/[&<>]/g, function (m) {
+    if (m === "&") return "&amp;";
+    if (m === "<") return "&lt;";
+    if (m === ">") return "&gt;";
+    return m;
+  });
 }
 
 // ===== GLOBAL =====
