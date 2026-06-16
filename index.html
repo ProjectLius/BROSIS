@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="id" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#6366f1" />
+    <title>Smart Asrama — Platform Digital Mahasiswa</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <!-- Loading Animation -->
+    <div id="loader" class="loader">
+      <div class="loader-ring"></div>
+      <div class="loader-logo">🏠</div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="toast-container"></div>
+
+    <!-- Bottom Navigation untuk Mobile -->
+    <div class="bottom-nav" id="bottomNav">
+      <div class="bottom-nav-item" onclick="showPage('home')" data-page="home">
+        <i class="fas fa-home"></i>
+        <span>Beranda</span>
+      </div>
+      <div
+        class="bottom-nav-item"
+        onclick="showPage('pengumuman')"
+        data-page="pengumuman"
+      >
+        <i class="fas fa-bullhorn"></i>
+        <span>Info</span>
+      </div>
+      <div class="bottom-nav-item" onclick="showPage('menu')" data-page="menu">
+        <i class="fas fa-utensils"></i>
+        <span>Menu</span>
+      </div>
+      <div
+        class="bottom-nav-item"
+        onclick="showPage('jadwal')"
+        data-page="jadwal"
+      >
+        <i class="fas fa-calendar-alt"></i>
+        <span>Jadwal</span>
+      </div>
+      <div class="bottom-nav-item" onclick="showAdminPanel()">
+        <i class="fas fa-crown"></i>
+        <span>Admin</span>
+      </div>
+    </div>
+
+    <!-- Admin Login Modal -->
+    <div id="adminModal" class="modal-glass">
+      <div class="modal-glass-content">
+        <div class="modal-glass-icon"><i class="fas fa-shield-alt"></i></div>
+        <h3>Admin Access</h3>
+        <p>Masukkan kode akses untuk mengelola konten</p>
+        <input
+          type="password"
+          id="adminPassword"
+          class="input-modern"
+          placeholder="Kode Akses"
+        />
+        <div class="modal-glass-buttons">
+          <button class="btn-glass cancel" onclick="closeAdminModal()">
+            Batal
+          </button>
+          <button class="btn-glass primary" onclick="verifyAdmin()">
+            Verifikasi
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Announcement Modal -->
+    <div id="annModal" class="modal-glass">
+      <div class="modal-glass-content">
+        <h3 id="annModalTitle">Tambah Pengumuman</h3>
+        <input
+          type="text"
+          id="annTitle"
+          class="input-modern"
+          placeholder="Judul Pengumuman"
+        />
+        <input type="date" id="annDate" class="input-modern" />
+        <select id="annCategory" class="input-modern">
+          <option value="Penting">🔥 Penting</option>
+          <option value="Kegiatan">🎯 Kegiatan</option>
+          <option value="Fasilitas">🏢 Fasilitas</option>
+          <option value="Akademik">📚 Akademik</option>
+        </select>
+        <textarea
+          id="annDesc"
+          class="input-modern"
+          rows="4"
+          placeholder="Isi pengumuman..."
+        ></textarea>
+        <div class="modal-glass-buttons">
+          <button class="btn-glass cancel" onclick="closeAnnModal()">
+            Batal
+          </button>
+          <button class="btn-glass primary" onclick="saveAnnouncement()">
+            Simpan
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Event Modal -->
+    <div id="eventModal" class="modal-glass">
+      <div class="modal-glass-content">
+        <h3 id="eventModalTitle">Tambah Kegiatan</h3>
+        <input
+          type="text"
+          id="eventTitle"
+          class="input-modern"
+          placeholder="Nama Kegiatan"
+        />
+        <input type="date" id="eventDate" class="input-modern" />
+        <input type="time" id="eventTime" class="input-modern" />
+        <input
+          type="text"
+          id="eventLocation"
+          class="input-modern"
+          placeholder="Lokasi"
+        />
+        <select id="eventCategory" class="input-modern">
+          <option value="Organisasi">🤝 Organisasi</option>
+          <option value="Akademik">📖 Akademik</option>
+          <option value="Olahraga">⚽ Olahraga</option>
+          <option value="Seni">🎨 Seni</option>
+        </select>
+        <div class="modal-glass-buttons">
+          <button class="btn-glass cancel" onclick="closeEventModal()">
+            Batal
+          </button>
+          <button class="btn-glass primary" onclick="saveEvent()">
+            Simpan
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Duty (Piket) Modal untuk Admin -->
+    <div id="dutyModal" class="modal-glass">
+      <div class="modal-glass-content">
+        <h3 id="dutyModalTitle">Edit Jadwal Piket Makan</h3>
+        <select id="dutyDay" class="input-modern">
+          <option value="Senin">Senin</option>
+          <option value="Selasa">Selasa</option>
+          <option value="Rabu">Rabu</option>
+          <option value="Kamis">Kamis</option>
+          <option value="Jumat">Jumat</option>
+          <option value="Sabtu">Sabtu</option>
+          <option value="Minggu">Minggu</option>
+        </select>
+        <input
+          type="text"
+          id="dutyName"
+          class="input-modern"
+          placeholder="Nama Penanggung Jawab"
+        />
+        <input
+          type="tel"
+          id="dutyPhone"
+          class="input-modern"
+          placeholder="Nomor WhatsApp (contoh: 628123456789)"
+        />
+        <div class="modal-glass-buttons">
+          <button class="btn-glass cancel" onclick="closeDutyModal()">
+            Batal
+          </button>
+          <button class="btn-glass primary" onclick="saveDuty()">Simpan</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sidebar Navigation (Desktop) -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-area">
+          <div class="logo-icon">🏠</div>
+          <div class="logo-text">
+            <span class="logo-title">Smart Asrama</span>
+            <span class="logo-sub">Digital Platform</span>
+          </div>
+        </div>
+        <button class="sidebar-close" onclick="toggleSidebar()">✕</button>
+      </div>
+
+      <div class="user-profile">
+        <div class="user-avatar" id="userAvatar">AD</div>
+        <div class="user-info">
+          <h4 id="userName">Admin Panel</h4>
+          <span>Master Data</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-group">
+          <div class="nav-label">MAIN</div>
+          <a class="nav-link" onclick="showPage('home')" data-page="home">
+            <i class="fas fa-home"></i><span>Beranda</span>
+          </a>
+          <a
+            class="nav-link"
+            onclick="showPage('pengumuman')"
+            data-page="pengumuman"
+          >
+            <i class="fas fa-bullhorn"></i><span>Pengumuman</span>
+          </a>
+          <a class="nav-link" onclick="showPage('menu')" data-page="menu">
+            <i class="fas fa-utensils"></i><span>Menu Makan</span>
+          </a>
+          <a class="nav-link" onclick="showPage('jadwal')" data-page="jadwal">
+            <i class="fas fa-calendar-alt"></i><span>Jadwal</span>
+          </a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">LAYANAN</div>
+          <a class="nav-link" onclick="showPage('laundry')" data-page="laundry">
+            <i class="fas fa-tshirt"></i><span>Booking Laundry</span>
+          </a>
+          <a class="nav-link" onclick="showPage('laporan')" data-page="laporan">
+            <i class="fas fa-tools"></i><span>Laporan Kerusakan</span>
+          </a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">MANAJEMEN</div>
+          <a class="nav-link admin-link" onclick="showAdminPanel()">
+            <i class="fas fa-crown"></i><span>Dashboard Admin</span>
+          </a>
+          <a class="nav-link" onclick="showPage('profil')" data-page="profil">
+            <i class="fas fa-user-circle"></i><span>Profil Saya</span>
+          </a>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="theme-switch" onclick="toggleTheme()">
+          <i class="fas fa-moon" id="themeIcon"></i>
+          <span id="themeLabel">Mode Gelap</span>
+        </button>
+      </div>
+    </aside>
+
+    <div
+      class="sidebar-overlay"
+      id="sidebarOverlay"
+      onclick="toggleSidebar()"
+    ></div>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <!-- Top Bar -->
+      <header class="top-bar">
+        <button class="menu-toggle" onclick="toggleSidebar()">
+          <i class="fas fa-bars"></i>
+        </button>
+        <div class="page-indicator" id="pageIndicator">Beranda</div>
+        <div class="top-actions">
+          <div class="user-badge" onclick="showPage('profil')">
+            <span id="topbarAvatar">AD</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="content-wrapper">
+        <!-- Page: Home -->
+        <div id="page-home" class="page active">
+          <div class="hero-banner">
+            <div class="hero-content">
+              <div class="hero-badge" id="greetingText">Selamat Datang</div>
+              <h1 class="hero-title">Admin Dashboard</h1>
+              <p>
+                Kelola seluruh konten asrama dari satu platform terintegrasi
+              </p>
+            </div>
+            <div class="hero-stats">
+              <div class="hero-stat">
+                <div class="hero-stat-value" id="statPengumuman">0</div>
+                <div>Pengumuman</div>
+              </div>
+              <div class="hero-stat">
+                <div class="hero-stat-value" id="statKegiatan">0</div>
+                <div>Kegiatan</div>
+              </div>
+              <div class="hero-stat">
+                <div class="hero-stat-value" id="statLaundry">0</div>
+                <div>Booking</div>
+              </div>
+              <div class="hero-stat">
+                <div class="hero-stat-value" id="statLaporan">0</div>
+                <div>Laporan</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dashboard-grid">
+            <div class="card-dashboard" onclick="showPage('pengumuman')">
+              <div class="card-icon purple">
+                <i class="fas fa-bullhorn"></i>
+              </div>
+              <h3>Pengumuman</h3>
+              <p>Kelola informasi penting</p>
+            </div>
+            <div class="card-dashboard" onclick="showPage('menu')">
+              <div class="card-icon orange">
+                <i class="fas fa-utensils"></i>
+              </div>
+              <h3>Menu Makan</h3>
+              <p>Atur jadwal menu & piket</p>
+            </div>
+            <div class="card-dashboard" onclick="showPage('jadwal')">
+              <div class="card-icon green">
+                <i class="fas fa-calendar-alt"></i>
+              </div>
+              <h3>Jadwal</h3>
+              <p>Kelola kegiatan</p>
+            </div>
+            <div class="card-dashboard" onclick="showAdminPanel()">
+              <div class="card-icon gold"><i class="fas fa-crown"></i></div>
+              <h3>Admin Panel</h3>
+              <p>Manajemen penuh</p>
+            </div>
+          </div>
+
+          <div class="info-grid">
+            <div class="info-card">
+              <div class="info-card-header">
+                <span><i class="fas fa-bullhorn"></i> Pengumuman Terbaru</span>
+                <a onclick="showPage('pengumuman')">Lihat Semua →</a>
+              </div>
+              <div id="homeAnnouncements" class="info-card-content"></div>
+            </div>
+            <div class="info-card">
+              <div class="info-card-header">
+                <span
+                  ><i class="fas fa-calendar-alt"></i> Kegiatan Mendatang</span
+                >
+                <a onclick="showPage('jadwal')">Lihat Semua →</a>
+              </div>
+              <div id="homeEvents" class="info-card-content"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Page: Pengumuman -->
+        <div id="page-pengumuman" class="page">
+          <div class="page-header">
+            <h2><i class="fas fa-bullhorn"></i> Pengumuman</h2>
+            <p>Informasi resmi dari pengelola asrama</p>
+          </div>
+          <div id="publicAnnouncements" class="announcement-list"></div>
+        </div>
+
+        <!-- Page: Menu Makan (dengan fitur Piket WhatsApp) -->
+        <div id="page-menu" class="page">
+          <div class="page-header">
+            <h2><i class="fas fa-utensils"></i> Menu Makan</h2>
+            <p>Jadwal makanan harian asrama</p>
+          </div>
+          <div class="meal-tabs">
+            <button class="meal-tab active" onclick="switchMeal('sarapan')">
+              🌅 Sarapan
+            </button>
+            <button class="meal-tab" onclick="switchMeal('siang')">
+              ☀️ Siang
+            </button>
+            <button class="meal-tab" onclick="switchMeal('malam')">
+              🌙 Malam
+            </button>
+          </div>
+          <div id="menuDisplay" class="menu-card"></div>
+
+          <!-- Bagian Piket Makan dengan WhatsApp -->
+          <div class="duty-section">
+            <div class="duty-header">
+              <i class="fas fa-users"></i> Jadwal Piket Makan Harian
+              <span class="duty-sub"
+                >Klik nomor WhatsApp untuk kirim notifikasi "Makanan sudah
+                tersedia"</span
+              >
+            </div>
+            <div id="dutyScheduleDisplay" class="duty-grid"></div>
+          </div>
+        </div>
+
+        <!-- Page: Jadwal -->
+        <div id="page-jadwal" class="page">
+          <div class="page-header">
+            <h2><i class="fas fa-calendar-alt"></i> Jadwal Kegiatan</h2>
+            <p>Event dan agenda asrama</p>
+          </div>
+          <div id="publicEvents" class="events-list"></div>
+        </div>
+
+        <!-- Page: Laundry -->
+        <div id="page-laundry" class="page">
+          <div class="page-header">
+            <h2><i class="fas fa-tshirt"></i> Booking Laundry</h2>
+            <p>Pesan slot mesin cuci (hanya 1 mesin)</p>
+          </div>
+          <div class="row g-3">
+            <div class="col-12">
+              <!-- Status Mesin -->
+              <div class="machine-status-card" id="machineStatusCard">
+                <div class="machine-status-icon">
+                  <i class="fas fa-tshirt"></i>
+                </div>
+                <div>
+                  <div class="machine-status-label">Status Mesin Cuci</div>
+                  <div class="machine-status-value" id="machineStatusText">
+                    Tersedia
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-lg-6">
+              <div class="form-card">
+                <h3>Booking Baru</h3>
+                <input
+                  type="text"
+                  id="laundryName"
+                  class="input-modern"
+                  placeholder="Nama Lengkap"
+                  required
+                />
+                <input
+                  type="tel"
+                  id="laundryPhone"
+                  class="input-modern"
+                  placeholder="Nomor WhatsApp (contoh: 08123456789)"
+                  required
+                />
+                <input
+                  type="date"
+                  id="laundryDate"
+                  class="input-modern"
+                  required
+                />
+                <div id="laundryTimeSlots" class="time-slots"></div>
+                <button class="btn-primary" onclick="submitLaundry()">
+                  Booking Sekarang
+                </button>
+              </div>
+            </div>
+            <div class="col-12 col-lg-6">
+              <div class="form-card">
+                <h3>Riwayat & Status Pemesanan</h3>
+                <div id="laundryHistory" class="history-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Page: Laporan -->
+        <div id="page-laporan" class="page">
+          <div class="page-header">
+            <h2><i class="fas fa-tools"></i> Laporan Kerusakan</h2>
+            <p>Laporkan masalah fasilitas</p>
+          </div>
+          <div class="row g-3">
+            <div class="col-12 col-lg-6">
+              <div class="form-card">
+                <h3>Form Laporan</h3>
+                <input
+                  type="text"
+                  id="reportName"
+                  class="input-modern"
+                  placeholder="Nama Lengkap"
+                />
+                <input
+                  type="text"
+                  id="reportRoom"
+                  class="input-modern"
+                  placeholder="Nomor Kamar"
+                />
+                <select id="reportLocation" class="input-modern">
+                  <option value="">Lokasi Kerusakan</option>
+                  <option>Kamar Mandi</option>
+                  <option>Listrik</option>
+                  <option>Furnitur</option>
+                  <option>AC / Ventilasi</option>
+                  <option>Koridor</option>
+                </select>
+                <select id="reportType" class="input-modern">
+                  <option value="">Jenis Kerusakan</option>
+                  <option>Listrik</option>
+                  <option>Pipa Bocor</option>
+                  <option>Pintu/Jendela Rusak</option>
+                  <option>Lainnya</option>
+                </select>
+                <textarea
+                  id="reportDesc"
+                  class="input-modern"
+                  rows="4"
+                  placeholder="Deskripsi masalah..."
+                ></textarea>
+                <button class="btn-primary" onclick="submitReport()">
+                  Kirim Laporan
+                </button>
+              </div>
+            </div>
+            <div class="col-12 col-lg-6">
+              <div class="form-card">
+                <h3>Riwayat Laporan</h3>
+                <div id="reportHistory" class="history-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Page: Profil -->
+        <div id="page-profil" class="page">
+          <div class="page-header">
+            <h2><i class="fas fa-user-circle"></i> Profil Saya</h2>
+            <p>Informasi akun penghuni</p>
+          </div>
+          <div class="profile-card">
+            <div class="profile-avatar-large">AD</div>
+            <h3>Admin User</h3>
+            <p>Gunakan Dashboard Admin untuk mengelola konten</p>
+            <button class="btn-danger" onclick="resetAllData()">
+              Reset Semua Data
+            </button>
+          </div>
+        </div>
+
+        <!-- Page: Admin Dashboard -->
+        <div id="page-admin" class="page">
+          <div class="page-header">
+            <h2><i class="fas fa-crown"></i> Admin Dashboard</h2>
+            <p>Kelola seluruh konten website dari sini</p>
+            <button class="btn-logout" onclick="adminLogout()">
+              <i class="fas fa-sign-out-alt"></i> Keluar
+            </button>
+          </div>
+
+          <div class="admin-grid">
+            <div class="admin-card">
+              <div class="admin-card-header">
+                <span><i class="fas fa-bullhorn"></i> Pengumuman</span>
+                <button class="btn-icon" onclick="openAnnModal()">
+                  + Tambah
+                </button>
+              </div>
+              <div id="adminAnnouncements" class="admin-list"></div>
+            </div>
+
+            <div class="admin-card">
+              <div class="admin-card-header">
+                <span><i class="fas fa-utensils"></i> Menu Makan</span>
+              </div>
+              <div id="adminMenuEditor" class="admin-menu-editor"></div>
+            </div>
+
+            <div class="admin-card">
+              <div class="admin-card-header">
+                <span><i class="fas fa-calendar-alt"></i> Kegiatan</span>
+                <button class="btn-icon" onclick="openEventModal()">
+                  + Tambah
+                </button>
+              </div>
+              <div id="adminEvents" class="admin-list"></div>
+            </div>
+
+            <!-- Manajemen Piket Makan -->
+            <div class="admin-card">
+              <div class="admin-card-header">
+                <span><i class="fas fa-users"></i> Piket Makan (WhatsApp)</span>
+                <button class="btn-icon" onclick="openDutyModal()">
+                  + Edit
+                </button>
+              </div>
+              <div id="adminDutyList" class="admin-list"></div>
+            </div>
+
+            <div class="admin-card">
+              <div class="admin-card-header">
+                <span><i class="fas fa-tools"></i> Laporan Masuk</span>
+              </div>
+              <div id="adminReportsList" class="admin-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+      import {
+        getFirestore,
+        collection,
+        addDoc,
+        getDocs,
+        updateDoc,
+        deleteDoc,
+        doc,
+        onSnapshot,
+      } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+      // Ganti dengan konfigurasi dari Firebase Console Anda
+      const firebaseConfig = {
+        apiKey: "AIzaSyBBi0JncjfxPsYRysc92uTkd3GTSRKQLr4",
+        authDomain: "smart-asrama-32413.firebaseapp.com",
+        projectId: "smart-asrama-32413",
+        storageBucket: "smart-asrama-32413.firebasestorage.app",
+        messagingSenderId: "294581829625",
+        appId: "1:294581829625:web:499262a95044174920c728",
+        measurementId: "G-HTDVK4HPLS",
+      };
+
+      const app = initializeApp(firebaseConfig);
+      const db = getFirestore(app);
+
+      window.firestore = {
+        db,
+        collection,
+        addDoc,
+        getDocs,
+        updateDoc,
+        deleteDoc,
+        doc,
+        onSnapshot,
+      };
+    </script>
+
+    <script src="script.js"></script>
+  </body>
+</html>
