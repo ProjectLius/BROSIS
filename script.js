@@ -1,6 +1,6 @@
 /* ========================================
-   SMART ASRAMA - FIREBASE VERSION
-   Semua data tersimpan di Cloud, sinkron antar perangkat
+   SMART ASRAMA - FIREBASE FULL VERSION
+   Semua modul tersinkronisasi (Pengumuman, Kegiatan, Menu, Piket, Laundry, Laporan)
    ======================================== */
 
 // ===== STATE GLOBAL =====
@@ -10,11 +10,19 @@ let selectedLaundryTime = "";
 let editingAnnId = null;
 let editingEventId = null;
 let editingDutyDay = null;
+let editingMenuMeal = null;
+
+// Data dari Firebase
 let allAnnouncements = [];
 let allEvents = [];
 let allLaundry = [];
 let allReports = [];
 let allDuty = {};
+let allMenu = {
+  sarapan: { items: [], time: "" },
+  siang: { items: [], time: "" },
+  malam: { items: [], time: "" },
+};
 
 // ===== LOADER =====
 window.addEventListener("DOMContentLoaded", () => {
@@ -39,16 +47,23 @@ function setGreeting() {
   if (el) el.textContent = greeting;
 }
 
-// ===== INIT FIREBASE LISTENERS =====
+// ===== CEK FIREBASE =====
+function isFirebaseReady() {
+  return window.firestore && window.firestore.db;
+}
+
+// ===== INIT FIREBASE LISTENERS (REALTIME) =====
 function initFirebaseListeners() {
-  if (!window.firestore) {
-    console.warn("Firebase tidak tersedia! Fallback ke localStorage.");
-    // Fallback: panggil render kosong
+  if (!isFirebaseReady()) {
+    console.warn("Firebase tidak tersedia! Gunakan localStorage fallback.");
+    // Fallback: baca dari localStorage
+    loadAllFromLocalStorage();
     renderAllPublic();
+    if (adminLoggedIn) renderAdminPanel();
     return;
   }
 
-  // Listener untuk Pengumuman
+  // Listener Pengumuman
   window.firestore.onSnapshot(
     window.firestore.collection(window.firestore.db, "announcements"),
     (snapshot) => {
@@ -59,12 +74,10 @@ function initFirebaseListeners() {
       renderAllPublic();
       if (adminLoggedIn) renderAdminPanel();
     },
-    (error) => {
-      console.error("Error announcements:", error);
-    },
+    (error) => console.error("Error announcements:", error),
   );
 
-  // Listener untuk Events
+  // Listener Events
   window.firestore.onSnapshot(
     window.firestore.collection(window.firestore.db, "events"),
     (snapshot) => {
@@ -77,7 +90,7 @@ function initFirebaseListeners() {
     },
   );
 
-  // Listener untuk Laundry
+  // Listener Laundry
   window.firestore.onSnapshot(
     window.firestore.collection(window.firestore.db, "laundry"),
     (snapshot) => {
@@ -90,7 +103,7 @@ function initFirebaseListeners() {
     },
   );
 
-  // Listener untuk Reports
+  // Listener Reports
   window.firestore.onSnapshot(
     window.firestore.collection(window.firestore.db, "reports"),
     (snapshot) => {
@@ -103,7 +116,7 @@ function initFirebaseListeners() {
     },
   );
 
-  // Listener untuk Duty (Piket)
+  // Listener Duty (Piket)
   window.firestore.onSnapshot(
     window.firestore.collection(window.firestore.db, "duty"),
     (snapshot) => {
@@ -115,6 +128,50 @@ function initFirebaseListeners() {
       if (adminLoggedIn) renderAdminPanel();
     },
   );
+
+  // Listener Menu
+  window.firestore.onSnapshot(
+    window.firestore.collection(window.firestore.db, "menu"),
+    (snapshot) => {
+      allMenu = {
+        sarapan: { items: [], time: "" },
+        siang: { items: [], time: "" },
+        malam: { items: [], time: "" },
+      };
+      snapshot.forEach((doc) => {
+        allMenu[doc.id] = doc.data();
+      });
+      renderAllPublic();
+      if (adminLoggedIn) renderAdminPanel();
+    },
+  );
+}
+
+// ===== FALLBACK LOCAL STORAGE =====
+function loadAllFromLocalStorage() {
+  allAnnouncements = getLocalData("smart_asrama_announcements") || [];
+  allEvents = getLocalData("smart_asrama_events") || [];
+  allLaundry = getLocalData("smart_asrama_laundry") || [];
+  allReports = getLocalData("smart_asrama_reports") || [];
+  allDuty = getLocalData("smart_asrama_duty") || {};
+  allMenu = getLocalData("smart_asrama_menu") || {
+    sarapan: { items: [], time: "" },
+    siang: { items: [], time: "" },
+    malam: { items: [], time: "" },
+  };
+}
+
+function getLocalData(key) {
+  const data = localStorage.getItem(key);
+  if (!data) return null;
+  try {
+    return JSON.parse(data);
+  } catch {
+    return null;
+  }
+}
+function setLocalData(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
 }
 
 // ===== RENDER ALL PUBLIC =====
@@ -147,7 +204,7 @@ function renderHomeWidgets() {
       '<div class="empty-state"><i class="fas fa-inbox"></i>Belum ada pengumuman</div>';
   } else {
     const sorted = [...allAnnouncements]
-      .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""))
+      .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))
       .slice(0, 3);
     homeAnnDiv.innerHTML = sorted
       .map(
@@ -203,14 +260,7 @@ function renderPublicAnnouncements() {
 }
 
 function renderPublicMenu() {
-  // Menu masih menggunakan localStorage karena hanya admin yang mengubah, tapi kita simpan di Firebase juga
-  // Untuk sementara kita baca dari localStorage dulu (bisa diubah ke Firebase nanti)
-  const menuData = getLocalData("smart_asrama_menu") || {
-    sarapan: { items: [], time: "" },
-    siang: { items: [], time: "" },
-    malam: { items: [], time: "" },
-  };
-  const meal = menuData[currentMeal] || { items: [], time: "" };
+  const meal = allMenu[currentMeal] || { items: [], time: "" };
   const container = document.getElementById("menuDisplay");
   if (!container) return;
   if (meal.items.length === 0) {
@@ -254,7 +304,7 @@ function renderPublicEvents() {
     .join("");
 }
 
-// ===== DUTY (PIKET MAKAN) - FIREBASE =====
+// ===== DUTY (PIKET MAKAN) =====
 function renderDutySchedule() {
   const days = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
   const todayIndex = new Date().getDay();
@@ -356,6 +406,19 @@ async function saveDuty() {
     showToast("Nama dan nomor WhatsApp harus diisi", "error");
     return;
   }
+  if (!isFirebaseReady()) {
+    // Fallback local
+    allDuty[day] = { name, phone };
+    setLocalData("smart_asrama_duty", allDuty);
+    renderAllPublic();
+    renderAdminDuty();
+    showToast(
+      `Jadwal piket untuk hari ${day} berhasil disimpan (local)`,
+      "success",
+    );
+    closeDutyModal();
+    return;
+  }
   try {
     await window.firestore.setDoc(
       window.firestore.doc(window.firestore.db, "duty", day),
@@ -368,7 +431,7 @@ async function saveDuty() {
   }
 }
 
-// ==================== LAUNDRY - FIREBASE ====================
+// ==================== LAUNDRY ====================
 function renderTimeSlots() {
   const date = document.getElementById("laundryDate")?.value || "";
   if (!date) return;
@@ -424,6 +487,27 @@ async function submitLaundry() {
   );
   if (existing) {
     showToast("Slot waktu ini sudah dipesan oleh orang lain!", "error");
+    return;
+  }
+  if (!isFirebaseReady()) {
+    // Fallback local
+    const newBooking = {
+      id: Date.now().toString(),
+      name,
+      phone: cleanPhone,
+      date,
+      time,
+      status: "Sedang Dipakai",
+      createdAt: new Date().toISOString(),
+    };
+    allLaundry.push(newBooking);
+    setLocalData("smart_asrama_laundry", allLaundry);
+    showToast(`Booking berhasil (local)`, "success");
+    document.getElementById("laundryName").value = "";
+    document.getElementById("laundryPhone").value = "";
+    document.getElementById("laundryDate").value = "";
+    selectedLaundryTime = "";
+    renderAllPublic();
     return;
   }
   try {
@@ -503,6 +587,19 @@ async function finishLaundry(bookingId, bookingName, bookingPhone) {
     showToast("Nama atau nomor WA tidak cocok dengan booking!", "error");
     return;
   }
+  if (!isFirebaseReady()) {
+    // Fallback local
+    const idx = allLaundry.findIndex((b) => b.id === bookingId);
+    if (idx !== -1 && allLaundry[idx].status === "Sedang Dipakai") {
+      allLaundry[idx].status = "Selesai";
+      setLocalData("smart_asrama_laundry", allLaundry);
+      showToast("Terima kasih! Laundry selesai. Mesin tersedia.", "success");
+      renderAllPublic();
+    } else {
+      showToast("Booking tidak ditemukan atau sudah selesai.", "error");
+    }
+    return;
+  }
   try {
     await window.firestore.updateDoc(
       window.firestore.doc(window.firestore.db, "laundry", bookingId),
@@ -558,6 +655,17 @@ async function editLaundry(bookingId, bookingName, bookingPhone) {
     showToast("Slot baru sudah dipakai orang lain!", "error");
     return;
   }
+  if (!isFirebaseReady()) {
+    const idx = allLaundry.findIndex((b) => b.id === bookingId);
+    if (idx !== -1) {
+      allLaundry[idx].date = newDate;
+      allLaundry[idx].time = newTime;
+      setLocalData("smart_asrama_laundry", allLaundry);
+      showToast("Booking berhasil diubah (local)", "success");
+      renderAllPublic();
+    }
+    return;
+  }
   try {
     await window.firestore.updateDoc(
       window.firestore.doc(window.firestore.db, "laundry", bookingId),
@@ -592,6 +700,13 @@ async function deleteLaundry(bookingId, bookingName, bookingPhone) {
     showToast("Booking tidak ditemukan atau sudah selesai.", "error");
     return;
   }
+  if (!isFirebaseReady()) {
+    allLaundry = allLaundry.filter((b) => b.id !== bookingId);
+    setLocalData("smart_asrama_laundry", allLaundry);
+    showToast("Booking berhasil dihapus (local)", "success");
+    renderAllPublic();
+    return;
+  }
   try {
     await window.firestore.deleteDoc(
       window.firestore.doc(window.firestore.db, "laundry", bookingId),
@@ -622,7 +737,7 @@ document.addEventListener("change", (e) => {
   }
 });
 
-// ===== REPORT - FIREBASE =====
+// ===== REPORT =====
 async function submitReport() {
   const name = document.getElementById("reportName").value;
   const room = document.getElementById("reportRoom").value;
@@ -631,6 +746,29 @@ async function submitReport() {
   const desc = document.getElementById("reportDesc").value;
   if (!name || !room || !location || !type || !desc) {
     showToast("Lengkapi semua kolom", "error");
+    return;
+  }
+  if (!isFirebaseReady()) {
+    const report = {
+      id: Date.now().toString(),
+      name,
+      room,
+      location,
+      type,
+      desc,
+      status: "Menunggu Ditinjau",
+      date: new Date().toLocaleDateString("id-ID"),
+      createdAt: new Date().toISOString(),
+    };
+    allReports.push(report);
+    setLocalData("smart_asrama_reports", allReports);
+    showToast("Laporan berhasil dikirim (local)", "success");
+    document.getElementById("reportName").value = "";
+    document.getElementById("reportRoom").value = "";
+    document.getElementById("reportLocation").value = "";
+    document.getElementById("reportType").value = "";
+    document.getElementById("reportDesc").value = "";
+    renderAllPublic();
     return;
   }
   try {
@@ -679,7 +817,7 @@ function renderReportHistory() {
     .join("");
 }
 
-// ===== ADMIN PANEL - FIREBASE =====
+// ===== ADMIN PANEL =====
 function showAdminPanel() {
   if (!adminLoggedIn) showAdminLogin();
   else {
@@ -750,37 +888,39 @@ function renderAdminAnnouncements() {
 }
 
 function renderAdminMenuEditor() {
-  // Untuk menu masih pakai localStorage (bisa diubah ke Firebase nanti)
-  const menuData = getLocalData("smart_asrama_menu") || {
-    sarapan: { items: [], time: "" },
-    siang: { items: [], time: "" },
-    malam: { items: [], time: "" },
-  };
   const container = document.getElementById("adminMenuEditor");
   if (!container) return;
   container.innerHTML = `
-    <div><label>🍳 Sarapan</label><input type="text" id="sarapanTime" class="input-modern" placeholder="Jam" value="${menuData.sarapan.time || ""}"><textarea id="sarapanItems" class="input-modern" rows="2" placeholder="Menu (pisah koma)">${menuData.sarapan.items.join(", ")}</textarea><button class="btn-primary" onclick="saveMenu('sarapan')">Simpan Sarapan</button></div>
-    <div><label>☀️ Makan Siang</label><input type="text" id="siangTime" class="input-modern" placeholder="Jam" value="${menuData.siang.time || ""}"><textarea id="siangItems" class="input-modern" rows="2" placeholder="Menu (pisah koma)">${menuData.siang.items.join(", ")}</textarea><button class="btn-primary" onclick="saveMenu('siang')">Simpan Siang</button></div>
-    <div><label>🌙 Makan Malam</label><input type="text" id="malamTime" class="input-modern" placeholder="Jam" value="${menuData.malam.time || ""}"><textarea id="malamItems" class="input-modern" rows="2" placeholder="Menu (pisah koma)">${menuData.malam.items.join(", ")}</textarea><button class="btn-primary" onclick="saveMenu('malam')">Simpan Malam</button></div>
+    <div><label>🍳 Sarapan</label><input type="text" id="sarapanTime" class="input-modern" placeholder="Jam" value="${allMenu.sarapan?.time || ""}"><textarea id="sarapanItems" class="input-modern" rows="2" placeholder="Menu (pisah koma)">${(allMenu.sarapan?.items || []).join(", ")}</textarea><button class="btn-primary" onclick="saveMenu('sarapan')">Simpan Sarapan</button></div>
+    <div><label>☀️ Makan Siang</label><input type="text" id="siangTime" class="input-modern" placeholder="Jam" value="${allMenu.siang?.time || ""}"><textarea id="siangItems" class="input-modern" rows="2" placeholder="Menu (pisah koma)">${(allMenu.siang?.items || []).join(", ")}</textarea><button class="btn-primary" onclick="saveMenu('siang')">Simpan Siang</button></div>
+    <div><label>🌙 Makan Malam</label><input type="text" id="malamTime" class="input-modern" placeholder="Jam" value="${allMenu.malam?.time || ""}"><textarea id="malamItems" class="input-modern" rows="2" placeholder="Menu (pisah koma)">${(allMenu.malam?.items || []).join(", ")}</textarea><button class="btn-primary" onclick="saveMenu('malam')">Simpan Malam</button></div>
   `;
 }
 
-function saveMenu(meal) {
+async function saveMenu(meal) {
   const time = document.getElementById(`${meal}Time`).value;
   const itemsRaw = document.getElementById(`${meal}Items`).value;
   const items = itemsRaw
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  const menuData = getLocalData("smart_asrama_menu") || {
-    sarapan: { items: [], time: "" },
-    siang: { items: [], time: "" },
-    malam: { items: [], time: "" },
-  };
-  menuData[meal] = { time, items, note: "" };
-  setLocalData("smart_asrama_menu", menuData);
-  showToast(`Menu ${meal} berhasil disimpan`, "success");
-  renderPublicMenu();
+  if (!isFirebaseReady()) {
+    allMenu[meal] = { time, items, note: "" };
+    setLocalData("smart_asrama_menu", allMenu);
+    showToast(`Menu ${meal} berhasil disimpan (local)`, "success");
+    renderAllPublic();
+    renderAdminMenuEditor();
+    return;
+  }
+  try {
+    await window.firestore.setDoc(
+      window.firestore.doc(window.firestore.db, "menu", meal),
+      { time, items, note: "" },
+    );
+    showToast(`Menu ${meal} berhasil disimpan`, "success");
+  } catch (e) {
+    showToast("Gagal simpan: " + e.message, "error");
+  }
 }
 
 function renderAdminEvents() {
@@ -841,14 +981,14 @@ function renderAdminReports() {
     .join("");
 }
 
-// ===== CRUD ANNOUNCEMENTS & EVENTS (FIREBASE) =====
+// ===== CRUD ANNOUNCEMENTS & EVENTS =====
 function openAnnModal(ann = null) {
   editingAnnId = ann?.id || null;
   document.getElementById("annModalTitle").innerText = ann
     ? "Edit Pengumuman"
     : "Tambah Pengumuman";
   if (ann) {
-    document.getElementById("annTitle").value = ann.title;
+    document.getElementById("annTitle").value = ann.title || "";
     document.getElementById("annDate").value = ann.date || "";
     document.getElementById("annCategory").value = ann.category || "Penting";
     document.getElementById("annDesc").value = ann.desc || "";
@@ -873,6 +1013,39 @@ async function saveAnnouncement() {
   const desc = document.getElementById("annDesc").value;
   if (!title || !desc) {
     showToast("Judul dan deskripsi wajib diisi", "error");
+    return;
+  }
+  if (!isFirebaseReady()) {
+    if (editingAnnId) {
+      const idx = allAnnouncements.findIndex((a) => a.id === editingAnnId);
+      if (idx !== -1)
+        allAnnouncements[idx] = {
+          ...allAnnouncements[idx],
+          title,
+          date,
+          category,
+          desc,
+        };
+    } else {
+      allAnnouncements.push({
+        id: Date.now().toString(),
+        title,
+        date,
+        category,
+        desc,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    setLocalData("smart_asrama_announcements", allAnnouncements);
+    showToast(
+      editingAnnId
+        ? "Pengumuman diperbarui (local)"
+        : "Pengumuman ditambahkan (local)",
+      "success",
+    );
+    closeAnnModal();
+    renderAllPublic();
+    renderAdminAnnouncements();
     return;
   }
   try {
@@ -903,15 +1076,22 @@ function editAnnouncement(id) {
   if (ann) openAnnModal(ann);
 }
 async function deleteAnnouncement(id) {
-  if (confirm("Hapus pengumuman ini?")) {
-    try {
-      await window.firestore.deleteDoc(
-        window.firestore.doc(window.firestore.db, "announcements", id),
-      );
-      showToast("Pengumuman dihapus", "info");
-    } catch (e) {
-      showToast("Gagal hapus: " + e.message, "error");
-    }
+  if (!confirm("Hapus pengumuman ini?")) return;
+  if (!isFirebaseReady()) {
+    allAnnouncements = allAnnouncements.filter((a) => a.id !== id);
+    setLocalData("smart_asrama_announcements", allAnnouncements);
+    showToast("Pengumuman dihapus (local)", "info");
+    renderAllPublic();
+    renderAdminAnnouncements();
+    return;
+  }
+  try {
+    await window.firestore.deleteDoc(
+      window.firestore.doc(window.firestore.db, "announcements", id),
+    );
+    showToast("Pengumuman dihapus", "info");
+  } catch (e) {
+    showToast("Gagal hapus: " + e.message, "error");
   }
 }
 
@@ -950,6 +1130,41 @@ async function saveEvent() {
     showToast("Lengkapi semua kolom", "error");
     return;
   }
+  if (!isFirebaseReady()) {
+    if (editingEventId) {
+      const idx = allEvents.findIndex((e) => e.id === editingEventId);
+      if (idx !== -1)
+        allEvents[idx] = {
+          ...allEvents[idx],
+          title,
+          date,
+          time,
+          location,
+          category,
+        };
+    } else {
+      allEvents.push({
+        id: Date.now().toString(),
+        title,
+        date,
+        time,
+        location,
+        category,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    setLocalData("smart_asrama_events", allEvents);
+    showToast(
+      editingEventId
+        ? "Kegiatan diperbarui (local)"
+        : "Kegiatan ditambahkan (local)",
+      "success",
+    );
+    closeEventModal();
+    renderAllPublic();
+    renderAdminEvents();
+    return;
+  }
   try {
     if (editingEventId) {
       await window.firestore.updateDoc(
@@ -981,19 +1196,37 @@ function editEvent(id) {
   if (ev) openEventModal(ev);
 }
 async function deleteEvent(id) {
-  if (confirm("Hapus kegiatan ini?")) {
-    try {
-      await window.firestore.deleteDoc(
-        window.firestore.doc(window.firestore.db, "events", id),
-      );
-      showToast("Kegiatan dihapus", "info");
-    } catch (e) {
-      showToast("Gagal hapus: " + e.message, "error");
-    }
+  if (!confirm("Hapus kegiatan ini?")) return;
+  if (!isFirebaseReady()) {
+    allEvents = allEvents.filter((e) => e.id !== id);
+    setLocalData("smart_asrama_events", allEvents);
+    showToast("Kegiatan dihapus (local)", "info");
+    renderAllPublic();
+    renderAdminEvents();
+    return;
+  }
+  try {
+    await window.firestore.deleteDoc(
+      window.firestore.doc(window.firestore.db, "events", id),
+    );
+    showToast("Kegiatan dihapus", "info");
+  } catch (e) {
+    showToast("Gagal hapus: " + e.message, "error");
   }
 }
 
 async function updateReportStatus(id, status) {
+  if (!isFirebaseReady()) {
+    const idx = allReports.findIndex((r) => r.id === id);
+    if (idx !== -1) {
+      allReports[idx].status = status;
+      setLocalData("smart_asrama_reports", allReports);
+    }
+    renderAllPublic();
+    renderAdminReports();
+    showToast("Status laporan diperbarui (local)", "success");
+    return;
+  }
   try {
     await window.firestore.updateDoc(
       window.firestore.doc(window.firestore.db, "reports", id),
@@ -1005,33 +1238,72 @@ async function updateReportStatus(id, status) {
   }
 }
 async function deleteReport(id) {
-  if (confirm("Hapus laporan ini?")) {
-    try {
-      await window.firestore.deleteDoc(
-        window.firestore.doc(window.firestore.db, "reports", id),
-      );
-      showToast("Laporan dihapus", "info");
-    } catch (e) {
-      showToast("Gagal hapus: " + e.message, "error");
-    }
+  if (!confirm("Hapus laporan ini?")) return;
+  if (!isFirebaseReady()) {
+    allReports = allReports.filter((r) => r.id !== id);
+    setLocalData("smart_asrama_reports", allReports);
+    showToast("Laporan dihapus (local)", "info");
+    renderAllPublic();
+    renderAdminReports();
+    return;
+  }
+  try {
+    await window.firestore.deleteDoc(
+      window.firestore.doc(window.firestore.db, "reports", id),
+    );
+    showToast("Laporan dihapus", "info");
+  } catch (e) {
+    showToast("Gagal hapus: " + e.message, "error");
   }
 }
 
 function resetAllData() {
   if (
-    confirm(
-      "⚠️ PERINGATAN: Ini akan menghapus SEMUA data dari Firebase (pengumuman, kegiatan, laundry, laporan, piket). Lanjutkan?",
+    !confirm(
+      "⚠️ PERINGATAN: Ini akan menghapus SEMUA data dari Firebase (pengumuman, kegiatan, menu, laundry, laporan, piket). Lanjutkan?",
     )
-  ) {
-    // Hapus semua koleksi (untuk demo, lebih baik dihapus satu per satu)
-    const collections = [
-      "announcements",
-      "events",
-      "laundry",
-      "reports",
-      "duty",
-    ];
-    collections.forEach(async (col) => {
+  )
+    return;
+  const collections = [
+    "announcements",
+    "events",
+    "menu",
+    "laundry",
+    "reports",
+    "duty",
+  ];
+  collections.forEach(async (col) => {
+    if (!isFirebaseReady()) {
+      // Hapus local
+      if (col === "announcements") {
+        allAnnouncements = [];
+        setLocalData("smart_asrama_announcements", []);
+      } else if (col === "events") {
+        allEvents = [];
+        setLocalData("smart_asrama_events", []);
+      } else if (col === "menu") {
+        allMenu = {
+          sarapan: { items: [], time: "" },
+          siang: { items: [], time: "" },
+          malam: { items: [], time: "" },
+        };
+        setLocalData("smart_asrama_menu", allMenu);
+      } else if (col === "laundry") {
+        allLaundry = [];
+        setLocalData("smart_asrama_laundry", []);
+      } else if (col === "reports") {
+        allReports = [];
+        setLocalData("smart_asrama_reports", []);
+      } else if (col === "duty") {
+        allDuty = {};
+        setLocalData("smart_asrama_duty", {});
+      }
+      renderAllPublic();
+      if (adminLoggedIn) renderAdminPanel();
+      showToast("Semua data telah direset (local)", "success");
+      return;
+    }
+    try {
       const snapshot = await window.firestore.getDocs(
         window.firestore.collection(window.firestore.db, col),
       );
@@ -1040,29 +1312,11 @@ function resetAllData() {
           window.firestore.doc(window.firestore.db, col, doc.id),
         );
       });
-    });
-    // Reset menu lokal
-    setLocalData("smart_asrama_menu", {
-      sarapan: { items: [], time: "" },
-      siang: { items: [], time: "" },
-      malam: { items: [], time: "" },
-    });
-    showToast("Semua data telah direset", "success");
-  }
-}
-
-// ===== LOCALSTORAGE HELPERS (untuk menu) =====
-function getLocalData(key) {
-  const data = localStorage.getItem(key);
-  if (!data) return null;
-  try {
-    return JSON.parse(data);
-  } catch {
-    return null;
-  }
-}
-function setLocalData(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {
+      console.warn("Gagal reset koleksi", col, e);
+    }
+  });
+  showToast("Semua data sedang direset...", "info");
 }
 
 // ===== NAVIGATION =====
@@ -1126,12 +1380,9 @@ function showToast(message, type = "info") {
 
 function escapeHtml(str) {
   if (!str) return "";
-  return String(str).replace(/[&<>]/g, function (m) {
-    if (m === "&") return "&amp;";
-    if (m === "<") return "&lt;";
-    if (m === ">") return "&gt;";
-    return m;
-  });
+  return String(str).replace(/[&<>]/g, (m) =>
+    m === "&" ? "&amp;" : m === "<" ? "&lt;" : "&gt;",
+  );
 }
 
 // ===== GLOBAL =====
